@@ -236,5 +236,4 @@ UNION SELECT NULL, NULL, 'a'--
 ## Bài 18: Visible error-based SQL injection
 
 
-
   

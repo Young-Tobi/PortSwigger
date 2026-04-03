@@ -138,3 +138,119 @@ Vì innerHTML không chấp nhận thẻ script và cũng không thực thi các
 - Kết quả:
 
 ![alt text](images/image-23.png)
+
+## Bài 6: DOM XSS in jQuery anchor href attribute sink using location.search source
+
+![alt text](images/image-24.png)
+
+Bài lab chứa lỗ hổng DOM-based XSS trong chức năng feedback, nó sử dụng hàm chọn `$` của thư viện jQuery để tìm một phần tử liên kết và thay đổi thuộc tính `href` của phần tử đó bằng dữ liệu từ `location.search`. Để giải quyết bài thực hành này, hãy đặt liên kết `back` thành `alert document.cookie`
+
+Đoạn script xử lý của chức năng đó như sau:
+```
+$(function() {
+    $('#backLink').attr("href", (new URLSearchParams(window.location.search)).get('returnPath'));
+});
+```
+1. Lấy giá trị `returnPath` từ URL
+2. Gán giá trị này vào thuộc tính `href` của thẻ có id `backLink`
+
+Source:
+```
+window.location.search
+```
+- Dữ liệu được lấy từ query string của URL
+-> Người dùng có thể kiểm soát giá trị này
+
+Sink:
+$('#backLink').attr("href", user_input)
+- Hàm attr() được sử dụng để gán giá trị cho thuộc tính `href`
+- Không có cơ chế kiểm tra hoặc lọc dữ liệu đầu vào
+
+-> Ta sẽ sửa lại giá trị tham số là
+```
+javascript:alert(document.cookie)
+```
+![alt text](images/image-26.png)
+Khi đó trong DOM sẽ thành:
+```
+<a id="backLink" href="javascript:alert(document.domain)">Back</a>
+```
+![alt text](images/image-25.png)
+
+- Kết quả:
+  
+![alt text](images/image-27.png)
+
+## Bài 7: DOM XSS in jQuery selector sink using a hashchange event
+![alt text](images/image-28.png)
+
+Bài lab chứa lỗ hổng DOM-based XSS trên trang `home`. Nó sử dụng hàm chọn `$()` của jQuery để tự động cuộn đến một bài viết cụ thể, tiêu đề bài viết được truyền qua thuộc tính `location.hash`. Để giải bài tập này, hãy cung cấp mã khai thác cho nạn nhân, mã này sẽ gọi hàm `print()` trong trình duyệt của họ.
+
+Đoạn script được sử dụng để tự động cuộn (scroll) đến bài viết có tiêu đề phù hợp với giá trị trong URL fragment (location.hash):
+```
+$(window).on('hashchange', function(){
+    var post = $('section.blog-list h2:contains(' + decodeURIComponent(window.location.hash.slice(1)) + ')');
+    if (post) post.get(0).scrollIntoView();
+});
+```
+- Khi phần `#` trong URL thay đổi (hashchange)
+- Ứng dụng sẽ lấy giá trị sau dấu `#`
+- Tìm phần tử `<h2>` chứa nội dung tương ứng
+- Cuộn trang đến phần tử đó
+
+Source:
+```
+window.location.hash
+```
+- Lấy dữ liệu từ URL (sau dấu `#`)
+- Người dùng có thể kiểm soát
+
+Sink:
+```
+$('section.blog-list h2:contains(' + user_input + ')')
+```
+- Dữ liệu người dùng được chèn trực tiếp vào jQuery selector
+
+Ý tưởng:
+1. Tải trang ban đầu
+```
+https://lab-url/#
+```
+- Trang được load với hash rỗng
+- Chưa có gì xảy ra
+2. Kích hoạt `onload`
+```
+onload = "this.src += '<img src=1 onerror=print()>' "
+```
+- Khi `iframe` load xong
+- URL được đổi thành
+```
+https://lab-url/#<img src=1 onerror=print()>
+```
+3. Trigger `hashchange`
+- Khi phần # thay đổi
+- `hashchange` được kích hoạt
+```
+$(window).on('hashchange', function(){ ... });
+```
+4. Dữ liệu được đưa vào jQuery selector
+```
+$('section.blog-list h2:contains(' + user_input + ')')
+```
+trong đó:
+```
+user_input = <img src = 1 onerror=print()>
+```
+5. Chèn HTML độc hại
+- jQuery xử lý input như HTML
+- Tạo phần tử `<img src=1 onerror=print()>`
+6. Thực thi mã độc
+- `src=1` -> Lỗi tải ảnh
+- Sự kiện `onerror` được kích hoạt
+- Gọi hàm `print()`
+
+![alt text](images/image-30.png)
+
+- Kết quả:
+  
+![alt text](images/image-31.png)

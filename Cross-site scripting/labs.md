@@ -254,3 +254,157 @@ user_input = <img src = 1 onerror=print()>
 - Kết quả:
   
 ![alt text](images/image-31.png)
+
+## Bài 8: DOM XSS in AngularJS expression with angle brackets and double quotes HTML-encoded
+![alt text](images/image-32.png)
+
+Bài lab chứa lỗ hổng DOM-based XSS trong biểu thức `Angular JS` thuộc chức năng `search`. Khai thác và gọi hàm `alert`
+
+AngularJS là một thư viện JavaScript phổ biến, quét nội dung của các thẻ HTML chứa thuộc tính `ng-app` (còn được gọi là chỉ thị AngularJS). Khi một chỉ thị được thêm vào mã HTML, bạn có thể thực thi các biểu thức JavaScript bên trong dấu ngoặc nhọn kép. Kỹ thuật này hữu ích khi dấu ngoặc nhọn được mã hóa
+
+Khi có thuộc tính `ng-app` trong html element thì angularjs sẽ tìm các vị trí nằm trong cặp dấu `{{ }}` và thực thi JavaScript-like code trong đó
+
+Xem source code ta chú ý, trong thẻ `body` đã có thuộc tính `ng-app`
+![alt text](images/image-33.png)
+
+Thử `{{ 1 + 2}}` ta thấy nó hiển thị ra như sau:
+![alt text](images/image-34.png)
+
+Thử lại với payload khác để kích hoạt xss, ta khởi tạo một đối tượng với hàm constructor, bên trong chứa tham số gây XSS
+```
+{{constructor.constructor('alert(1))()}}
+```
+Hàm số được truyền dưới dạng tham số sẽ được evaluate và sẽ thực thi alert()
+![alt text](images/image-35.png)
+
+Kết quả:
+![alt text](images/image-36.png)
+
+## Bài 9: Reflected DOM XSS
+![alt text](images/image-37.png)
+Bài lab minh họa lỗ hổng DOM reflected. Lỗ hổng này xảy ra khi `server-side application` xử lý dữ liệu từ một `request` và echo lại dữ liệu đó trong `response`. Sau đó, một đoạn mã trên trang sẽ xử lí `reflected data` theo cách không an toàn và cuối cùng ghi nó vào một đích đến nguy hiểm.
+
+Để giải bài lab, tạo một đoạn mã tấn công gọi hàm `alert`
+
+Đầu tiên, ta sẽ thử tìm kiếm từ khóa bất kì trên thanh `search` của trang web
+![alt text](images/image-38.png)
+Có thể thấy, server trả lại (reflect) input trong response dưới dạng JSON có format như sau:
+```
+{"results":[],"searchTerm":"youngtobi"}
+```
+
+Kiểm tra tệp `search-result.js`
+```
+HTTP/2 200 OK
+Content-Type: application/javascript; charset=utf-8
+Cache-Control: public, max-age=3600
+X-Frame-Options: SAMEORIGIN
+Content-Length: 2728
+
+function search(path) {
+    var xhr = new XMLHttpRequest();
+    xhr.onreadystatechange = function() {
+        if (this.readyState == 4 && this.status == 200) {
+            eval('var searchResultsObj = ' + this.responseText);
+            displaySearchResults(searchResultsObj);
+        }
+    };
+    xhr.open("GET", path + window.location.search);
+    xhr.send();
+
+    function displaySearchResults(searchResultsObj) {
+        var blogHeader = document.getElementsByClassName("blog-header")[0];
+        var blogList = document.getElementsByClassName("blog-list")[0];
+        var searchTerm = searchResultsObj.searchTerm
+        var searchResults = searchResultsObj.results
+
+        var h1 = document.createElement("h1");
+        h1.innerText = searchResults.length + " search results for '" + searchTerm + "'";
+        blogHeader.appendChild(h1);
+        var hr = document.createElement("hr");
+        blogHeader.appendChild(hr)
+
+        for (var i = 0; i < searchResults.length; ++i)
+        {
+            var searchResult = searchResults[i];
+            if (searchResult.id) {
+                var blogLink = document.createElement("a");
+                blogLink.setAttribute("href", "/post?postId=" + searchResult.id);
+
+                if (searchResult.headerImage) {
+                    var headerImage = document.createElement("img");
+                    headerImage.setAttribute("src", "/image/" + searchResult.headerImage);
+                    blogLink.appendChild(headerImage);
+                }
+
+                blogList.appendChild(blogLink);
+            }
+
+            blogList.innerHTML += "<br/>";
+
+            if (searchResult.title) {
+                var title = document.createElement("h2");
+                title.innerText = searchResult.title;
+                blogList.appendChild(title);
+            }
+
+            if (searchResult.summary) {
+                var summary = document.createElement("p");
+                summary.innerText = searchResult.summary;
+                blogList.appendChild(summary);
+            }
+
+            if (searchResult.id) {
+                var viewPostButton = document.createElement("a");
+                viewPostButton.setAttribute("class", "button is-small");
+                viewPostButton.setAttribute("href", "/post?postId=" + searchResult.id);
+                viewPostButton.innerText = "View post";
+            }
+        }
+
+        var linkback = document.createElement("div");
+        linkback.setAttribute("class", "is-linkback");
+        var backToBlog = document.createElement("a");
+        backToBlog.setAttribute("href", "/");
+        backToBlog.innerText = "Back to Blog";
+        linkback.appendChild(backToBlog);
+        blogList.appendChild(linkback);
+    }
+}
+```
+Tệp `.js` gồm 2 func chính, luồng của nó như sau:
+- Khởi tạo 1 query để kiểm tra dựa theo search query
+- `eval('var searchResultsObj = ' + this.responseText)`: máy chủ trả về một chuỗi dữ liệu dạng JSON. Hàm `eval()` sẽ thực thi chuỗi đó như mã JavaScript để biến nó thành một đối tượng thực tế
+-> `sink`
+- Gọi hàm `displaySearchResults` để hiển thị kết quả tìm kiếm.
+
+Payload tấn công:
+```
+\"-alert(1)}//
+```
+- `\`: Dùng để phá cơ chế escape của server. Server sẽ escape dấu `"` thành `\"`, vì vậy khi ta thêm `\` phía trước, kết quả sẽ thành `\\"`
+
+Trong Javascript:
+- `\\` = `\`
+- Dẫn đến dấu `"` không còn bị escape
+-> Cho phép đóng chuỗi sớm
+
+Sau khi bypass escape, dấu `"` này sẽ kết thúc chuỗi `"searchTerm"`
+
+Ví dụ:
+```
+"searchTerm":"\" <- bị đóng sớm tại đây
+```
+- `-alert(1)` là phần thực thi mã JavaScript
+
+Dấu `-` được dùng ddeer nối biểu thức trước và sau thành JavaScript hợp lệ -> `alert(1)` được thực thi
+
+- `}` dùng để đóng object JSON sớm
+- `//` dùng để comment phần còn lại của code
+
+Kết quả:
+```
+{"results":[],"searchTerm":"\\"-alert(1)}//"}
+```
+![alt text](images/image-39.png)
+![alt text](images/image-40.png)
